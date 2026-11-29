@@ -1,7 +1,17 @@
+## v0.4.35 - 2026/11/28
+
+## v0.4.34 - 2026/11/24
+
+## v0.4.33 - 2026/11/21
+
 - 2026/11/20
   - Implemented safe concurrent backend finalization and deterministic pre-client native teardown across `pjrt` and `compute/xla`:
     - `pjrt` (`clients.go`, `devices.go`, `buffers*.go`, `executables.go`, `loadedexecutables.go`, `compile.go`): Added `xsync.Lifecycle` on `clientC` so `Client.Destroy()` waits for all in-flight compilations, executions, and host/device transfers, tracks live detached `*loadedExecutableC` wrappers and `*bufferWrapper` instances (via a 32-shard zero-alloc intrusive doubly-linked list without preventing Go GC of `*Buffer`/`*LoadedExecutable`), destroys all tracked executables and buffers **before** `PJRT_Client_Destroy`, defers `AlignedFree` of shared host memory to `Buffer.Destroy()`/GC cleanup, and returns `compute.ErrBackendFinalized` on post-destroy calls.
     - `compute/xla` (`backend.go`, `executable.go`, `xla_test.go`): Added `xsync.Lifecycle` on `Backend` and `Executable`, made `Buffer.Finalize()` and `Executable.Finalize()` idempotent/safe after `Backend.Finalize()`, and added `backendtest.TestFinalize` + `pjrt.TestClientDestroyDrainsBuffersAndExecutables` tests.
+
+## v0.4.32 - 2026/11/19
+
+## v0.4.31 - 2026/11/17
 
 - 2026/11/17
   - Updated `RNGBitGenerator(state, shape, algorithm)` (`compute/xla/ops.go`, `compute/xla/capabilities.go`) for the redesigned `compute.RNGAlgorithm` API: supports `RNGDefault` (resolved to `RNGPhilox`), `RNGPhilox` (`[3]uint64`), and `RNGThreeFry` (`[2]uint64`), validates shapes via `shapeinference.RNGBitGenerator`, and returns `compute.ErrNotImplemented` for unsupported algorithms.
@@ -10,6 +20,10 @@
 - 2026/11/16
   - Fixed `broadcastShapeForBinaryOps` (`compute/xla/builder.go`) when broadcasting a static unit dimension (`1`) with a zero-length dimension (`0`): output dimension is now `0` instead of `max(1, 0) == 1`.
 
+## v0.4.30 - 2026/11/15
+
+## v0.4.29 - 2026/11/14
+
 - 2026/11/14
   - Implemented `Function.ConstantFromBuffer` (`compute/xla/function.go`) using `stablehlo.Function.ConstantFromFlatAndShape` + `ToFlatData`, finalizing donated buffers when `donate == true`.
   - Clone caller slices in `stablehlo.Function.ConstantFromFlatAndShape` (and validate non-slice/nil inputs in `ConstantFromFlatAndDimensions`) so mutating a slice after `Function.Constant(...)` does not corrupt constants rendered at `Compile()`/`Build()` time.
@@ -17,11 +31,59 @@
 - 2026/11/12
   - Updated `FusedQuantizedDense` signature and added `FusedQuantizedDenseVJP` stub in `compute/xla` to match `compute.FusedOps`.
 
+## v0.4.28 - 2026/11/11
+
+## v0.4.27, v0.4.26 - 2026/11/10
+
+## v0.4.25 - 2026/11/08
+
+## v0.4.24 - 2026/11/06
+
+## v0.4.23 - 2026/11/04
+
+## v0.4.22, v0.4.21 - 2026/11/02
+
+## v0.4.20 - 2026/11/01
+
+## v0.4.19, v0.4.18 - 2026/10/31
+
+## v0.4.17 - 2026/10/30
+
+## v0.4.16 - 2026/10/29
+
+## v0.4.15 - 2026/10/25
+
+## v0.4.14 - 2026/10/06
+
+## v0.4.13, v0.4.12 - 2026/09/13
+
+## v0.4.11 - 2026/09/12
+
+## v0.4.10, v0.4.9 - 2026/09/10
+
+## v0.4.8 - 2026/09/08
+
+## v0.4.7 - 2026/09/06
+
+## v0.4.6 - 2026/09/03
+
+## v0.4.5 - 2026/08/31
+
+## v0.4.4 - 2026/08/29
+
+## v0.4.3 - 2026/08/23
+
+## v0.4.2 - 2026/08/16
+
+## v0.4.1 - 2026/08/04
+
 - 2026/08/03
   - Updated error message expectation to updates in PJRT.
   - Bumped XLA PJRT version to v0.114.0
   - Exposed `pjrt.IsCUDAName`
   - Set default "preallocate" option only for CUDA backends.
+
+## v0.4.0 - 2026/07/28
 
 # v0.3.0: API changes for GoMLX v0.28.0 and gomlx/compute v0.1.0; Added flash-attention for CUDA.
 
