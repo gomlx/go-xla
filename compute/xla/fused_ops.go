@@ -18,7 +18,7 @@ func (f *Function) FusedGelu(x compute.Value, exact bool) (compute.Value, error)
 	return nil, errors.Wrapf(compute.ErrNotImplemented, "FusedGelu not implemented in XLA backend")
 }
 
-func (f *Function) FusedLayerNorm(x compute.Value, axes []int, epsilon float64, gamma, beta compute.Value) (compute.Value, error) {
+func (f *Function) FusedLayerNorm(x, gamma, beta compute.Value, config compute.FusedLayerNormConfig) (compute.Value, error) {
 	return nil, errors.Wrapf(compute.ErrNotImplemented, "FusedLayerNorm not implemented in XLA backend")
 }
 

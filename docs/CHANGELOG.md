@@ -1,3 +1,6 @@
+- 2026/12/01
+  - Updated `FusedLayerNorm` stub to the `compute.FusedLayerNormConfig` signature (`compute/xla/fused_ops.go`) and bumped `github.com/gomlx/compute` dependency.
+
 ## v0.4.36 - 2026-11-29
 
 ## v0.4.35 - 2026/11/28
