@@ -1,3 +1,9 @@
+## Unreleased
+
+- 2026-12-06:
+  - `compute/xla`:
+    - Scoped `cacheReductions`, `cacheSelections`, and `cacheArgMinMax` keys by `*stablehlo.Function` (`builder.go`, `ops_reduce.go`) so reductions and argmin/argmax inside non-main functions or closures create closures owned by their enclosing StableHLO function instead of reusing `main`'s cached closures.
+
 ## v0.4.39 - 2026-12-05
 
 ## v0.4.38 - 2026-12-04
