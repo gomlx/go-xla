@@ -39,12 +39,14 @@ type Builder struct {
 
 // reductionKey for the cache of inlined functions for reductions.
 type reductionKey struct {
+	fn     *stablehlo.Function
 	dtype  dtypes.DType
 	opType compute.OpType
 }
 
 // argMinMaxKey for the cache of inlined functions for ArgMinMax.
 type argMinMaxKey struct {
+	fn                       *stablehlo.Function
 	valuesDType, outputDType dtypes.DType
 	isMin                    bool
 }
