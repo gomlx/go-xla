@@ -7,6 +7,7 @@
 [![TestStatus](https://github.com/gomlx/go-xla/actions/workflows/darwin_tests.yaml/badge.svg)](https://github.com/gomlx/go-xla/actions/workflows/darwin_tests.yaml)
 [![TestStatus](https://github.com/gomlx/go-xla/actions/workflows/windows_amd64_tests.yaml/badge.svg)](https://github.com/gomlx/go-xla/actions/workflows/windows_amd64_tests.yaml)
 [![Slack](https://img.shields.io/badge/Slack-GoMLX-purple.svg?logo=slack)](https://app.slack.com/client/T029RQSE6/C08TX33BX6U)
+[![Sponsor GoMLX](https://img.shields.io/badge/Sponsor-GoMLX-pink?logo=github&style=round-square)](https://github.com/sponsors/gomlx)
 
 
 ## 🎯 Why use go-xla ?
