@@ -251,3 +251,6 @@ github.com/gomlx/go-xla/
   - `ArgMinMax` lowers to a 2-input `stablehlo.reduce` (`MultiReduce`) over `(Iota, x)` that explicitly propagates `NaN`s on float inputs and breaks ties toward the minimum index.
 - **Mixed-DType `AllReduce` (`ops_collective.go`)**:
   - StableHLO requires all operands of a single `stablehlo.all_reduce` to have identical `DType`s; `Function.AllReduce` groups operands by `DType`, emits one `AllReduce` per group, and scatters results back to the caller's original operand order.
+- **Profiling & StableHLO Locations (`stablehlo/{builder,statement,ops}.go`, `compute/xla/{builder,backend,executable,profile}.go`, EXPERIMENTAL)**:
+  - `xla.Builder` implements `PushAnnotation`/`PopAnnotation`/`CurrentAnnotation` and forwards inspected annotation summaries via `stablehlo.Builder.SetLocation(...)` as MLIR `loc("...")` attributes on emitted `stablehlo.Statement`s (preserved by XLA across HLO fusions).
+  - `xla.Backend` implements `profile.BackendProfiler` (`Capabilities.Profiling`: `Annotations`, `RuntimeToggle`, `OpTimers`, `Timeline`), recording execution-level spans, Builder annotations, and compiled temporary device memory (`OnDeviceMemoryUsageStats.Temporary`) into `compute/profile`.

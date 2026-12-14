@@ -1,3 +1,10 @@
+## Unreleased
+
+- 2026-12-14:
+  - `stablehlo`, `compute/xla`:
+    - Added optional MLIR `loc("...")` emission on `stablehlo.Statement` (`Builder.SetLocation`/`Location`).
+    - Implemented experimental `Builder.{PushAnnotation,PopAnnotation,CurrentAnnotation}` (forwarding annotations as StableHLO `loc("...")`) and `profile.BackendProfiler` (`Capabilities.Profiling`: `Annotations`, `RuntimeToggle`, `OpTimers`, `Timeline`), recording execution spans and compiled temporary device memory stats. Verified with `backendtest.TestProfiling`.
+
 ## v0.4.42 - 2026-12-13
 
 ## v0.4.41 - 2026-12-07

@@ -8,6 +8,7 @@ import (
 
 	"github.com/gomlx/compute"
 	"github.com/gomlx/compute/distributed"
+	"github.com/gomlx/compute/profile"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gomlx/compute/support/humanize"
 	"github.com/gomlx/compute/support/xslices"
@@ -33,6 +34,7 @@ type Executable struct {
 	numDevices       int
 	deviceAssignment []int
 	portable         bool
+	annotations      []profile.NodeAnnotation
 }
 
 func (b *Builder) Compile() (compute.Executable, error) {
@@ -103,6 +105,11 @@ func (b *Builder) Compile() (compute.Executable, error) {
 			renderMemStats(exec.OnHostMemoryUsageStats))
 	}
 
+	b.backend.compiledExecCount.Add(1)
+	if len(b.seenAnnotations) > 0 {
+		b.backend.annotatedExecCount.Add(1)
+	}
+
 	return &Executable{
 		backend:         b.backend,
 		exec:            exec,
@@ -116,6 +123,7 @@ func (b *Builder) Compile() (compute.Executable, error) {
 		numDevices:       max(1, len(b.deviceAssignment)),
 		deviceAssignment: b.deviceAssignment,
 		portable:         portable,
+		annotations:      b.seenAnnotations,
 	}, nil
 }
 
@@ -246,8 +254,22 @@ func (e *Executable) Execute(
 		execBuilder = execBuilder.OnDeviceByNum(int(defaultDevice))
 	}
 
-	var pOutputs []*pjrt.Buffer
-	var err error
+	var (
+		pOutputs      []*pjrt.Buffer
+		err           error
+		profSess      = e.backend.profileSession.Load()
+		profTok       profile.ExecToken
+		profRecording bool
+		profStartNs   int64
+		profStartWall time.Time
+	)
+	if profSess != nil {
+		profTok, profRecording = profSess.BeginExecution(e.name)
+		if profRecording {
+			profStartNs = profSess.NowNs()
+			profStartWall = time.Now()
+		}
+	}
 	if klog.V(1).Enabled() {
 		klog.Infof("Executing %q", e.name)
 		start := time.Now()
@@ -256,6 +278,27 @@ func (e *Executable) Execute(
 		klog.Infof("Executed in %s", elapsed)
 	} else {
 		pOutputs, err = execBuilder.Done()
+	}
+	if profRecording {
+		durNs := time.Since(profStartWall).Nanoseconds()
+		if err == nil {
+			var outBytes int64
+			for _, s := range e.outputShapes {
+				if s.Ok() && !s.IsDynamic() {
+					outBytes += s.ByteSize()
+				}
+			}
+			profSess.RecordAdHocOp(profile.NodeMeta{
+				ExecName:           e.name,
+				Label:              "XLA.Execute(" + e.name + ")",
+				MultiOutputsShapes: e.outputShapes,
+				Annotations:        e.annotations,
+			}, durNs, durNs, outBytes, profStartNs, 1)
+			if e.exec != nil && e.exec.OnDeviceMemoryUsageStats.Temporary > 0 {
+				profSess.RecordMemoryCounter(profSess.NowNs(), e.exec.OnDeviceMemoryUsageStats.Temporary)
+			}
+		}
+		profSess.EndExecution(profTok, durNs, 0)
 	}
 	if err != nil {
 		return nil, errors.WithMessagef(err, "backend %q: failed to execute computation %q", BackendName, e.name)

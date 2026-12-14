@@ -22,6 +22,7 @@ func (fn *Function) addOp(opType optypes.OpType, outputShape shapes.Shape, input
 		OpType:   opType,
 		Inputs:   inputs,
 		Outputs:  []*Value{fn.newValue(outputShape)},
+		Location: fn.Builder.Location(),
 	}
 	// Set the statement reference and output index for the output value
 	stmt.Outputs[0].stmt = stmt
@@ -42,6 +43,7 @@ func (fn *Function) addMultiOp(opType optypes.OpType, outputShapes []shapes.Shap
 		OpType:   opType,
 		Inputs:   inputs,
 		Outputs:  outputs,
+		Location: fn.Builder.Location(),
 	}
 	// Set the statement reference and output index for each output value
 	for i := range outputs {

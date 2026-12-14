@@ -6,6 +6,7 @@ import (
 	"github.com/gomlx/compute"
 	"github.com/gomlx/compute/distributed"
 	"github.com/gomlx/compute/dtypes"
+	"github.com/gomlx/compute/profile"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gomlx/compute/support/xslices"
 	"github.com/gomlx/go-xla/stablehlo"
@@ -35,6 +36,52 @@ type Builder struct {
 	cacheReductions map[reductionKey]*stablehlo.Function
 	cacheArgMinMax  map[argMinMaxKey]*stablehlo.Function
 	cacheSelections map[reductionKey]*stablehlo.Function
+
+	// Profiling annotation stack and accumulated annotations for this builder.
+	annotationStack []any
+	seenAnnotations []profile.NodeAnnotation
+}
+
+// PushAnnotation implements compute.Builder.
+func (b *Builder) PushAnnotation(annotation any) error {
+	if err := b.CheckValid(); err != nil {
+		return err
+	}
+	b.annotationStack = append(b.annotationStack, annotation)
+	if annotation != nil {
+		b.seenAnnotations = profile.AppendAnnotation(b.seenAnnotations, annotation, 0)
+		info := profile.Inspect(annotation)
+		b.builder.SetLocation(info.Summary)
+	} else {
+		b.builder.SetLocation("")
+	}
+	return nil
+}
+
+// PopAnnotation implements compute.Builder.
+func (b *Builder) PopAnnotation() error {
+	if err := b.CheckValid(); err != nil {
+		return err
+	}
+	if len(b.annotationStack) == 0 {
+		return errors.Errorf("backend %q: Builder.PopAnnotation(%q): annotation stack is empty", BackendName, b.name)
+	}
+	b.annotationStack[len(b.annotationStack)-1] = nil
+	b.annotationStack = b.annotationStack[:len(b.annotationStack)-1]
+	if top := b.CurrentAnnotation(); top != nil {
+		b.builder.SetLocation(profile.Inspect(top).Summary)
+	} else {
+		b.builder.SetLocation("")
+	}
+	return nil
+}
+
+// CurrentAnnotation implements compute.Builder.
+func (b *Builder) CurrentAnnotation() any {
+	if b == nil || len(b.annotationStack) == 0 {
+		return nil
+	}
+	return b.annotationStack[len(b.annotationStack)-1]
 }
 
 // reductionKey for the cache of inlined functions for reductions.
