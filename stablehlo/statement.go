@@ -38,6 +38,9 @@ type Statement struct {
 
 	// Outputs of the operation. It may be nil for operations like func.return.
 	Outputs []*Value
+
+	// Location is an optional MLIR location label emitted as `loc("...")` when non-empty.
+	Location string
 }
 
 func (s *Statement) AddFunctionParameter(name string, inlineFn *Function) {
@@ -131,6 +134,9 @@ func (s *Statement) Write(writer io.Writer, indentation string) error {
 		if len(s.Outputs) > 1 {
 			w(")")
 		}
+	}
+	if s.Location != "" {
+		w(" loc(%q)", s.Location)
 	}
 
 	return err

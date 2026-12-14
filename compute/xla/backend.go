@@ -5,9 +5,11 @@ package xla
 import (
 	"fmt"
 	"runtime"
+	"sync/atomic"
 
 	"github.com/gomlx/compute"
 	"github.com/gomlx/compute/dtypes"
+	"github.com/gomlx/compute/profile"
 	"github.com/gomlx/compute/shapes"
 	"github.com/gomlx/compute/support/xsync"
 	"github.com/gomlx/go-xla/pjrt"
@@ -28,6 +30,10 @@ type Backend struct {
 	// DotGeneralUseTF32 controls whether to use TF32 for DotGeneral operations that are using float32.
 	// (it can be faster in modern GPUs, and it's enabled by default)
 	DotGeneralUseTF32 bool
+
+	profileSession     atomic.Pointer[profile.Session]
+	compiledExecCount  atomic.Int64
+	annotatedExecCount atomic.Int64
 }
 
 // Compile-time check:

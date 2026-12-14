@@ -158,4 +158,10 @@ var Capabilities = compute.Capabilities{
 		compute.RNGThreeFry: true,
 	},
 	DefaultRNGAlgorithm: compute.RNGPhilox,
+	Profiling: compute.ProfilingCapabilities{
+		Annotations:   true,
+		RuntimeToggle: true,
+		OpTimers:      true,
+		Timeline:      true,
+	},
 }

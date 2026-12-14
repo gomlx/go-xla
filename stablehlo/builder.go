@@ -36,6 +36,25 @@ type Builder struct {
 	// nextChannelID is the next ID to be assigned in channel handles.
 	// It is just a Unique ID.
 	nextChannelID int
+
+	// currentLocation is an optional MLIR location string attached to newly created statements.
+	currentLocation string
+}
+
+// SetLocation sets the optional MLIR location string attached to subsequently created statements.
+// Pass "" to clear the location.
+func (b *Builder) SetLocation(loc string) {
+	if b != nil {
+		b.currentLocation = loc
+	}
+}
+
+// Location returns the currently active MLIR location string (or "" if unset).
+func (b *Builder) Location() string {
+	if b == nil {
+		return ""
+	}
+	return b.currentLocation
 }
 
 // New creates a new Builder object holding a computation graph in construction.
