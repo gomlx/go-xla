@@ -35,7 +35,7 @@ func (f *Function) Identity(x compute.Value) (compute.Value, error) {
 	if err := f.CheckValid(); err != nil {
 		return nil, err
 	}
-	nodes, err := f.verifyAndCastValues("OpShape", x)
+	nodes, err := f.verifyAndCastValues("Identity", x)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func compareTypeForDType(dtype dtypes.DType) stablehlotypes.ComparisonType {
 
 // comparison generic operation.
 func (f *Function) comparison(opType compute.OpType, lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(opType, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(opType, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -548,14 +548,14 @@ func (f *Function) ConvertDType(x compute.Value, dtype dtypes.DType) (compute.Va
 // There must be at most `operand.Rank()` axesConfig values. Missing PadAxis are assumed to be zeros,
 // that is, no padding for those axes.
 func (f *Function) Pad(x, fillValue compute.Value, axesConfig ...compute.PadAxis) (compute.Value, error) {
-	nodes, err := f.verifyAndCastValues("ConvertDType", x, fillValue)
+	nodes, err := f.verifyAndCastValues("Pad", x, fillValue)
 	if err != nil {
 		return nil, err
 	}
 	xN := nodes[0]
 	if xN.shape.IsScalar() {
 		// No axes to be padded.
-		return x, nil
+		return xN, nil
 	}
 	rank := xN.shape.Rank()
 	if len(axesConfig) > rank {

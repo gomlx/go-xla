@@ -109,18 +109,9 @@ func AllReduce(operands []*Value, replicaGroups [][]int, computation *Function, 
 	if len(operands) == 0 {
 		return nil, errors.Errorf("AllReduce requires at least one operand")
 	}
-	fn, err := innerMostFunction(operands...)
+	fn, err := closureParentFunction(op, []*Function{computation}, operands...)
 	if err != nil {
 		return nil, err
-	}
-	if fn.Returned {
-		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
-			op, fn.Name)
-	}
-	if computation.Parent != fn {
-		return nil, errors.Errorf(
-			"cannot add operation %s because computation is not a StableHLO closure of %s",
-			op, fn.Name)
 	}
 
 	outputShapes, err := shapeinference.AllReduce(

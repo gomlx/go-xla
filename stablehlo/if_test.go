@@ -313,4 +313,59 @@ func TestIf(t *testing.T) {
 			t.Fatalf("expected error about no inputs, got: %v", err)
 		}
 	})
+
+	t.Run("capture parent values and nested if with grandparent pred", func(t *testing.T) {
+		b := New(t.Name())
+		fn := b.Main()
+
+		predOuter := must1(fn.NamedInput("pred_outer", shapes.Make(dtypes.Bool)))
+		predInner := must1(fn.NamedInput("pred_inner", shapes.Make(dtypes.Bool)))
+		x := must1(fn.NamedInput("x", shapes.Make(dtypes.F32)))
+		y := must1(fn.NamedInput("y", shapes.Make(dtypes.F32)))
+
+		// Outer true branch: nested If using grandparent predicate predInner.
+		outerTrue := fn.Closure()
+		innerTrue := outerTrue.Closure()
+		xInInnerTrue := must1(innerTrue.UseParentValue(x))
+		quot, err := Divide(xInInnerTrue, y)
+		if err != nil {
+			t.Fatalf("Divide in innerTrue: %v", err)
+		}
+		if err := innerTrue.Return(quot); err != nil {
+			t.Fatalf("innerTrue.Return: %v", err)
+		}
+
+		innerFalse := outerTrue.Closure()
+		// Directly return grandparent value y without UseParentValue.
+		if err := innerFalse.Return(y); err != nil {
+			t.Fatalf("innerFalse.Return: %v", err)
+		}
+
+		innerRes, err := If(predInner, innerTrue, innerFalse)
+		if err != nil {
+			t.Fatalf("nested If with ancestor pred: %v", err)
+		}
+		if err := outerTrue.Return(innerRes...); err != nil {
+			t.Fatalf("outerTrue.Return: %v", err)
+		}
+
+		// Outer false branch: directly return parent value x.
+		outerFalse := fn.Closure()
+		if err := outerFalse.Return(x); err != nil {
+			t.Fatalf("outerFalse.Return: %v", err)
+		}
+
+		results, err := If(predOuter, outerTrue, outerFalse)
+		if err != nil {
+			t.Fatalf("outer If: %v", err)
+		}
+		if err := fn.Return(results...); err != nil {
+			t.Fatalf("fn.Return: %v", err)
+		}
+
+		program := string(must1(b.Build()))
+		if !strings.Contains(program, `"stablehlo.divide"(%x, %y)`) {
+			t.Fatalf("expected captured divide(%%x, %%y) in program:\n%s", program)
+		}
+	})
 }

@@ -118,6 +118,17 @@ func (f *Function) verifyAndCastValues(name string, values ...compute.Value) ([]
 					" (%s) it is being used in -- Ops cannot cross to different builders",
 				i, name, node.builder.Name(), f.builder.Name())
 		}
+		if node.value.Function() != f.fn {
+			val, err := f.fn.UseParentValue(node.value)
+			if err != nil {
+				return nil, errors.WithMessagef(err, "input #%d to %q in function %q", i, name, f.name)
+			}
+			node = &Node{
+				value:   val,
+				shape:   node.shape,
+				builder: node.builder,
+			}
+		}
 		nodes[i] = node
 	}
 	return nodes, nil

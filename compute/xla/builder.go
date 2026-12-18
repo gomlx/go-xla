@@ -355,13 +355,13 @@ func broadcastShapeForBinaryOps(
 }
 
 // broadcastForBinaryOps returns the broadcasted versions of the two ops,
-// converting them to Nodes in the process.
-func (b *Builder) broadcastForBinaryOps(
+// converting them to Nodes scoped to f in the process.
+func (f *Function) broadcastForBinaryOps(
 	opType compute.OpType,
 	lhs, rhs compute.Value,
 ) (lhsNode, rhsNode *Node, err error) {
 	opName := opType.String()
-	nodes, err := b.verifyAndCastValues(opName, lhs, rhs)
+	nodes, err := f.verifyAndCastValues(opName, lhs, rhs)
 	if err != nil {
 		return
 	}
@@ -382,7 +382,7 @@ func (b *Builder) broadcastForBinaryOps(
 		if err != nil {
 			return nil, nil, errors.WithMessagef(err, "while building op %q", opType)
 		}
-		lhsNode = b.newNode(value)
+		lhsNode = f.newNode(value)
 		return
 	} else if rhsNode.shape.IsScalar() {
 		var value *stablehlo.Value
@@ -390,7 +390,7 @@ func (b *Builder) broadcastForBinaryOps(
 		if err != nil {
 			return nil, nil, errors.WithMessagef(err, "while building op %s", opName)
 		}
-		rhsNode = b.newNode(value)
+		rhsNode = f.newNode(value)
 		return
 	}
 
@@ -406,14 +406,14 @@ func (b *Builder) broadcastForBinaryOps(
 		if err != nil {
 			return nil, nil, errors.WithMessagef(err, "while broadcasting lhs for op %q", opType)
 		}
-		lhsNode = b.newNode(value)
+		lhsNode = f.newNode(value)
 	}
 	if !broadcastShape.Equal(rhsNode.shape) {
 		value, err := stablehlo.BroadcastInDim(rhsNode.value, newShapeStableHLO, broadcastAxes)
 		if err != nil {
 			return nil, nil, errors.WithMessagef(err, "while broadcasting rhs for op %q", opType)
 		}
-		rhsNode = b.newNode(value)
+		rhsNode = f.newNode(value)
 	}
 	return
 }

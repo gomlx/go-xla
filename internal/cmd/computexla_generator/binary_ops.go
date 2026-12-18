@@ -75,7 +75,7 @@ import (
 {{.}}
 {{- end}}
 func (f *Function) {{.Method.Name}}(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpType{{.Method.Name}}, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpType{{.Method.Name}}, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
