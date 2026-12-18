@@ -37,6 +37,11 @@ func (v *Value) Shape() shapes.Shape {
 	return v.shape
 }
 
+// Function returns the Function scope that owns this value.
+func (v *Value) Function() *Function {
+	return v.fn
+}
+
 // Write writes the value in ToStableHLO text format to the given writer.
 func (v *Value) Write(w io.Writer, indentation string) error {
 	_ = indentation

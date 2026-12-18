@@ -144,18 +144,48 @@ func (fn *Function) NamedInputWithAttributes(name string, shape shapes.Shape,
 // Names with the format "%d" and "arg%d" are reserved for the default input parameters.
 //
 // Names are used in the StableHLO code and may be helpful for debugging, but otherwise have no impact.
+// fnHasInputName reports whether fn directly has an input with the given SSA name.
+func fnHasInputName(fn *Function, name string) bool {
+	for _, input := range fn.Inputs {
+		if input.name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// ancestorHasInputName reports whether fn or any of its ancestors has an input with the given SSA name.
+func ancestorHasInputName(fn *Function, name string) bool {
+	for cur := fn; cur != nil; cur = cur.Parent {
+		if fnHasInputName(cur, name) {
+			return true
+		}
+	}
+	return false
+}
+
 func (fn *Function) NamedInputWithShardingAndAttributes(name string, shape shapes.Shape,
 	shardingSpec *shardy.ShardingSpec, attributes map[string]any) (*Value, error) {
+	validName := ConvertToValidName(name)
+	for i, input := range fn.Inputs {
+		if input.name == validName {
+			return nil, errors.Errorf("duplicate input name %q with input #%d", validName, i)
+		}
+	}
+	rootFn := fn.findRootFn()
+	// Avoid shadowing an ancestor's input parameter SSA name inside a closure,
+	// which would break MLIR parent-scope SSA capture of that ancestor parameter.
+	if fn.Parent != nil {
+		for ancestorHasInputName(fn.Parent, validName) || fnHasInputName(fn, validName) {
+			validName = fmt.Sprintf("%s_%d", validName, rootFn.nextArgID)
+			rootFn.nextArgID++
+		}
+	}
 	value := &Value{
 		fn:         fn,
-		name:       ConvertToValidName(name),
+		name:       validName,
 		shape:      shape,
 		Attributes: attributes,
-	}
-	for i, input := range fn.Inputs {
-		if input.name == value.name {
-			return nil, errors.Errorf("duplicate input name %q with input #%d", value.name, i)
-		}
 	}
 	if shardingSpec != nil {
 		if value.Attributes == nil {
@@ -180,7 +210,6 @@ func (fn *Function) NamedInputWithShardingAndAttributes(name string, shape shape
 	// This is critical because closures use Input() which generates names like "arg0", "arg1", etc.
 	// based on nextArgID. If we don't increment here, closures would reuse names already used
 	// by the main function's named inputs (e.g., "arg0" for model inputs).
-	rootFn := fn.findRootFn()
 	rootFn.nextArgID++
 
 	return value, nil
@@ -322,8 +351,9 @@ func (fn *Function) ReturnWithAttributes(values []*Value, attributes []map[strin
 	fn.Returned = true
 	outputValues := make([]*Value, len(values))
 	for i, value := range values {
-		if value.fn != fn {
-			return errors.New("Function.Return given values that are not owned by the function")
+		if !isAncestor(value.fn, fn) {
+			return errors.Errorf("Function.Return given value %s owned by function %q, which is not %q or an ancestor",
+				value, value.fn.Name, fn.Name)
 		}
 		outputValues[i] = &Value{
 			fn:    fn,
@@ -424,9 +454,11 @@ func (fn *Function) UseParentValue(parentValue *Value) (*Value, error) {
 	// Create a value in this closure that references the parent's SSA name.
 	// At the MLIR level, the SSA value name is valid across nested regions.
 	v := &Value{
-		fn:    fn, // This value "belongs" to the closure for operation purposes
-		name:  parentValue.name,
-		shape: parentValue.shape,
+		fn:          fn, // This value "belongs" to the closure for operation purposes
+		name:        parentValue.name,
+		shape:       parentValue.shape,
+		stmt:        parentValue.stmt,
+		outputIndex: parentValue.outputIndex,
 	}
 	// Note: We don't add to fn.values since this is a reference to an existing value,
 	// not a new value created in this function.

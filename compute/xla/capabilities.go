@@ -123,6 +123,12 @@ var Capabilities = compute.Capabilities{
 		compute.OpTypeOptimizationBarrier:   true,
 		compute.OpTypeSchedulingBarrier:     true,
 
+		// Control flow & function operations:
+		compute.OpTypeCall:  true,
+		compute.OpTypeIf:    true,
+		compute.OpTypeSort:  true,
+		compute.OpTypeWhile: true,
+
 		// Collective (distributed across devices) operations:
 		compute.OpTypeAllReduce: true,
 	},

@@ -1,3 +1,11 @@
+## Next
+
+- 2026-12-18:
+  - `stablehlo`, `compute/xla`:
+    - Fixed parent-scope SSA capture inside closures (`While`, `If`, `Sort`, `Reduce`, `Scatter`, `AllReduce`, and dynamic ops):
+      - `stablehlo`: Updated `(*Function).binaryOp`, `(*Function).unaryOp`, `(*Function).ReturnWithAttributes`, `DynamicReshape`, `DynamicBroadcastInDim`, `DynamicIota`, and closure-taking ops (`While`, `If`, `Sort`, `MultiReduce`, `MultiScatter`, `MultiReduceWindow`, `SelectAndScatter`, `AllReduce`) to accept ancestor-scope operands instead of requiring strict `fn` equality. Added `(*Value).Function()`, preserved `stmt`/`outputIndex` in `UseParentValue`, and disambiguated closure input SSA names in `NamedInputWithShardingAndAttributes` when they would shadow an ancestor input.
+      - `compute/xla`: Imported ancestor-scope values into the target `Function` via `UseParentValue` inside `(*Function).verifyAndCastValues`, moved `broadcastForBinaryOps` onto `*Function` (and regenerated `gen_binary_ops.go`) so parent-only ops and broadcasts emit inside the closure rather than hoisting into the parent, and enabled `OpTypeCall`, `OpTypeIf`, `OpTypeSort`, and `OpTypeWhile` in `Capabilities`.
+
 ## v0.4.45 - 2026-12-17
 
 ## v0.4.44 - 2026-12-15

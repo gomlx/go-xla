@@ -280,4 +280,52 @@ func TestWhile(t *testing.T) {
 			t.Fatal("program missing tensor<3xi32> type")
 		}
 	})
+
+	t.Run("capture parent loop invariants", func(t *testing.T) {
+		b := New(t.Name())
+		fn := b.Main()
+
+		// Parent values including a named input "x" that will also be reused in closures.
+		x := must1(fn.NamedInput("x", shapes.Make(dtypes.F32)))
+		divisor := must1(fn.NamedInput("divisor", shapes.Make(dtypes.F32)))
+		limit := must1(fn.NamedInput("limit", shapes.Make(dtypes.F32)))
+
+		// Condition closure: cX > limit (direct parent SSA capture, reusing name "x").
+		condFn := fn.Closure()
+		condX := must1(condFn.NamedInput("x", x.Shape()))
+		if condX.String() == x.String() {
+			t.Fatalf("closure parameter %s must not shadow parent parameter %s", condX, x)
+		}
+		cond := must1(Compare(condX, limit, types.CompareGT, types.CompareFloat))
+		if err := condFn.Return(cond); err != nil {
+			t.Fatalf("condFn.Return: %v", err)
+		}
+
+		// Body closure: bodyX / divisor (direct binaryOp with parent SSA capture).
+		bodyFn := fn.Closure()
+		bodyX := must1(bodyFn.NamedInput("x", x.Shape()))
+		if bodyX.String() == x.String() {
+			t.Fatalf("closure parameter %s must not shadow parent parameter %s", bodyX, x)
+		}
+		nextX, err := Divide(bodyX, divisor)
+		if err != nil {
+			t.Fatalf("Divide(bodyX, divisor) failed: %v", err)
+		}
+		if err := bodyFn.Return(nextX); err != nil {
+			t.Fatalf("bodyFn.Return: %v", err)
+		}
+
+		results, err := While(condFn, bodyFn, x)
+		if err != nil {
+			t.Fatalf("While: %v", err)
+		}
+		if err := fn.Return(results...); err != nil {
+			t.Fatalf("fn.Return: %v", err)
+		}
+
+		program := string(must1(b.Build()))
+		if !strings.Contains(program, `"stablehlo.divide"(`+bodyX.String()+", %divisor)") {
+			t.Fatalf("expected divide referencing body param %s and captured %%divisor, got:\n%s", bodyX, program)
+		}
+	})
 }

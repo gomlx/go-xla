@@ -91,14 +91,42 @@ func innerMostFunction(operands ...*Value) (*Function, error) {
 	return deepest, nil
 }
 
+// closureParentFunction resolves the enclosing function for an operation that takes
+// one or more child closures (e.g., While, If, Sort, Reduce, Scatter, AllReduce) and
+// validates that all operands belong to that function or an ancestor scope.
+func closureParentFunction(op optypes.OpType, closures []*Function, operands ...*Value) (*Function, error) {
+	if len(closures) == 0 || closures[0] == nil || closures[0].Parent == nil {
+		return nil, errors.Errorf("cannot add operation %s because closure is not a StableHLO closure", op)
+	}
+	fn := closures[0].Parent
+	for _, closure := range closures[1:] {
+		if closure == nil || closure.Parent != fn {
+			return nil, errors.Errorf("cannot add operation %s because closure is not a StableHLO closure of %q",
+				op, fn.Name)
+		}
+	}
+	if fn.Returned {
+		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
+			op, fn.Name)
+	}
+	for _, operand := range operands {
+		if !isAncestor(operand.fn, fn) {
+			return nil, errors.Errorf(
+				"cannot add operation %s to function %q, because operand %s belongs to incompatible function %q",
+				op, fn.Name, operand, operand.fn.Name)
+		}
+	}
+	return fn, nil
+}
+
 // binaryOp adds a new binary operation to the function.
 func (fn *Function) binaryOp(op optypes.OpType, lhs, rhs *Value) (*Value, error) {
 	if fn.Returned {
 		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
 			op, fn.Name)
 	}
-	if lhs.fn != fn || rhs.fn != fn {
-		return nil, errors.Errorf("cannot add operation %s to function %q, because the operands are not part of the function",
+	if !isAncestor(lhs.fn, fn) || !isAncestor(rhs.fn, fn) {
+		return nil, errors.Errorf("cannot add operation %s to function %q, because the operands are not part of the function or an ancestor scope",
 			op, fn.Name)
 	}
 	outputShape, err := shapeinference.BinaryOp(op, lhs.shape, rhs.shape)
@@ -114,8 +142,8 @@ func (fn *Function) unaryOp(op optypes.OpType, operand *Value) (*Value, error) {
 		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
 			op, fn.Name)
 	}
-	if operand.fn != fn {
-		return nil, errors.Errorf("cannot add operation %s to function %q, because the operand is not part of the function",
+	if !isAncestor(operand.fn, fn) {
+		return nil, errors.Errorf("cannot add operation %s to function %q, because the operand is not part of the function or an ancestor scope",
 			op, fn.Name)
 	}
 	outputShape, err := shapeinference.UnaryOp(op, operand.shape)
@@ -635,19 +663,9 @@ func Sort(comparatorFn *Function, dimension int, isStable bool, inputs ...*Value
 	if len(inputs) == 0 {
 		return nil, errors.New("Sort requires at least one input tensor")
 	}
-	fn, err := innerMostFunction(inputs...)
+	fn, err := closureParentFunction(op, []*Function{comparatorFn}, inputs...)
 	if err != nil {
 		return nil, err
-	}
-	if fn.Returned {
-		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
-			op, fn.Name)
-	}
-
-	// Validate comparator function is a closure of the current function
-	if comparatorFn.Parent != fn {
-		return nil, errors.Errorf("cannot add operation %s because comparatorFn is not a StableHLO closure of %s",
-			op, fn.Name)
 	}
 
 	// Adjust dimension to handle negative values
@@ -757,17 +775,9 @@ func MultiReduce(inputs, initialValues []*Value, reductionFn *Function, axes ...
 	allOperands := make([]*Value, 0, len(inputs)+len(initialValues))
 	allOperands = append(allOperands, inputs...)
 	allOperands = append(allOperands, initialValues...)
-	fn, err := innerMostFunction(allOperands...)
+	fn, err := closureParentFunction(op, []*Function{reductionFn}, allOperands...)
 	if err != nil {
 		return nil, err
-	}
-	if fn.Returned {
-		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
-			op, fn.Name)
-	}
-	if reductionFn.Parent != fn {
-		return nil, errors.Errorf("cannot add operation %s because reductionFn is not a StableHLO closure of %s",
-			op, fn.Name)
 	}
 
 	outputsShapes, err := shapeinference.Reduce(
@@ -959,17 +969,9 @@ func MultiScatter(inputs []*Value, scatterIndices *Value, updates []*Value,
 	allOperands = append(allOperands, inputs...)
 	allOperands = append(allOperands, updates...)
 	allOperands = append(allOperands, scatterIndices)
-	fn, err := innerMostFunction(allOperands...)
+	fn, err := closureParentFunction(op, []*Function{updateComputationFn}, allOperands...)
 	if err != nil {
 		return nil, err
-	}
-	if fn.Returned {
-		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
-			op, fn.Name)
-	}
-	if updateComputationFn.Parent != fn {
-		return nil, errors.Errorf("cannot add operation %s because updateComputationFn is not a StableHLO closure of %q",
-			op, fn.Name)
 	}
 
 	inputsShapes := valuesToShapes(inputs)
@@ -1335,17 +1337,9 @@ func MultiReduceWindow(inputs, initialValues []*Value, reductionFn *Function,
 	allOperands := make([]*Value, 0, len(inputs)+len(initialValues))
 	allOperands = append(allOperands, inputs...)
 	allOperands = append(allOperands, initialValues...)
-	fn, err := innerMostFunction(allOperands...)
+	fn, err := closureParentFunction(op, []*Function{reductionFn}, allOperands...)
 	if err != nil {
 		return nil, err
-	}
-	if fn.Returned {
-		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
-			op, fn.Name)
-	}
-	if reductionFn.Parent != fn {
-		return nil, errors.Errorf("cannot add operation %s because reductionFn is not a StableHLO closure for function %q",
-			op, fn.Name)
 	}
 
 	// Initialize default values for parameters.
@@ -1404,13 +1398,9 @@ func SelectAndScatter(input, scatterSource, initialValue *Value,
 	selectFn, scatterFn *Function,
 	windowDimensions, strides []int, paddings [][2]int) (*Value, error) {
 	op := optypes.SelectAndScatter
-	fn, err := innerMostFunction(input, scatterSource, initialValue)
+	fn, err := closureParentFunction(op, []*Function{selectFn, scatterFn}, input, scatterSource, initialValue)
 	if err != nil {
 		return nil, err
-	}
-	if fn.Returned {
-		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
-			op, fn.Name)
 	}
 
 	// Initialize default values for parameters.
@@ -1428,15 +1418,6 @@ func SelectAndScatter(input, scatterSource, initialValue *Value,
 	if len(paddings) == 0 {
 		// Default paddings of 0.
 		paddings = make([][2]int, rank)
-	}
-
-	if selectFn.Parent != fn {
-		return nil, errors.Errorf("cannot add operation %s because selectFn is not a StableHLO closure for function %q",
-			op, fn.Name)
-	}
-	if scatterFn.Parent != fn {
-		return nil, errors.Errorf("cannot add operation %s because scatterFn is not a StableHLO closure for function %q",
-			op, fn.Name)
 	}
 
 	outputShape := input.shape
@@ -1724,13 +1705,12 @@ func GetDimensionSize(operand *Value, dimension int) (*Value, error) {
 // The total number of elements must remain the same.
 func DynamicReshape(operand *Value, outputShapeTensor *Value, bounds []int) (*Value, error) {
 	op := optypes.DynamicReshape
-	fn := operand.fn
+	fn, err := innerMostFunction(operand, outputShapeTensor)
+	if err != nil {
+		return nil, err
+	}
 	if fn.Returned {
 		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
-			op, fn.Name)
-	}
-	if outputShapeTensor.fn != fn {
-		return nil, errors.Errorf("cannot add operation %s to function %q, because operand and outputShapeTensor are from different functions",
 			op, fn.Name)
 	}
 
@@ -1781,13 +1761,12 @@ func DynamicReshape(operand *Value, outputShapeTensor *Value, bounds []int) (*Va
 // This is the dynamic version of BroadcastInDim where the output shape is determined at runtime.
 func DynamicBroadcastInDim(operand *Value, outputDimensions *Value, broadcastDimensions []int, bounds []int) (*Value, error) {
 	op := optypes.DynamicBroadcastInDim
-	fn := operand.fn
+	fn, err := innerMostFunction(operand, outputDimensions)
+	if err != nil {
+		return nil, err
+	}
 	if fn.Returned {
 		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
-			op, fn.Name)
-	}
-	if outputDimensions.fn != fn {
-		return nil, errors.Errorf("cannot add operation %s to function %q, because operand and outputDimensions are from different functions",
 			op, fn.Name)
 	}
 
@@ -1853,8 +1832,8 @@ func DynamicIota(fn *Function, dtype dtypes.DType, outputShape *Value, iotaDimen
 		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
 			op, fn.Name)
 	}
-	if outputShape.fn != fn {
-		return nil, errors.Errorf("cannot add operation %s to function %q, because outputShape is from a different function",
+	if !isAncestor(outputShape.fn, fn) {
+		return nil, errors.Errorf("cannot add operation %s to function %q, because outputShape is not in the function or an ancestor scope",
 			op, fn.Name)
 	}
 
@@ -2217,23 +2196,9 @@ func While(condFn, bodyFn *Function, initialStates ...*Value) ([]*Value, error) 
 	if len(initialStates) == 0 {
 		return nil, errors.New("While requires at least one initial state value")
 	}
-	fn, err := innerMostFunction(initialStates...)
+	fn, err := closureParentFunction(op, []*Function{condFn, bodyFn}, initialStates...)
 	if err != nil {
 		return nil, err
-	}
-	if fn.Returned {
-		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
-			op, fn.Name)
-	}
-
-	// Validate closure functions are children of the current function
-	if condFn.Parent != fn {
-		return nil, errors.Errorf("cannot add operation %s because condFn is not a StableHLO closure of %s",
-			op, fn.Name)
-	}
-	if bodyFn.Parent != fn {
-		return nil, errors.Errorf("cannot add operation %s because bodyFn is not a StableHLO closure of %s",
-			op, fn.Name)
 	}
 
 	// Perform shape inference
@@ -2290,25 +2255,14 @@ func While(condFn, bodyFn *Function, initialStates ...*Value) ([]*Value, error) 
 //	result, err := If(useMax, trueBranch, falseBranch)
 func If(pred *Value, trueBranch, falseBranch *Function) ([]*Value, error) {
 	op := optypes.If
-	fn := pred.fn
-	if fn.Returned {
-		return nil, errors.Errorf("cannot add operation %s after returning, in function %q",
-			op, fn.Name)
+	fn, err := closureParentFunction(op, []*Function{trueBranch, falseBranch}, pred)
+	if err != nil {
+		return nil, err
 	}
 
 	// Validate pred is a scalar bool
 	if !pred.shape.IsScalar() || pred.shape.DType != dtypes.Bool {
 		return nil, errors.Errorf("If predicate must be a scalar bool, got %s", pred.shape)
-	}
-
-	// Validate branch functions are closures of the current function
-	if trueBranch.Parent != fn {
-		return nil, errors.Errorf("cannot add operation %s because trueBranch is not a StableHLO closure of %s",
-			op, fn.Name)
-	}
-	if falseBranch.Parent != fn {
-		return nil, errors.Errorf("cannot add operation %s because falseBranch is not a StableHLO closure of %s",
-			op, fn.Name)
 	}
 
 	// Perform shape inference

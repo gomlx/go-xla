@@ -10,7 +10,7 @@ import (
 // Add returns the element-wise sum of the two values.
 // Standard broadcasting rules apply (see documentation).
 func (f *Function) Add(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeAdd, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeAdd, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +25,7 @@ func (f *Function) Add(lhs, rhs compute.Value) (compute.Value, error) {
 // the correct quadrant of the result.
 // Standard broadcasting rules apply (see documentation).
 func (f *Function) Atan2(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeAtan2, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeAtan2, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +38,7 @@ func (f *Function) Atan2(lhs, rhs compute.Value) (compute.Value, error) {
 
 // BitwiseAnd returns the element-wise bitwise AND operation.
 func (f *Function) BitwiseAnd(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeBitwiseAnd, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeBitwiseAnd, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func (f *Function) BitwiseAnd(lhs, rhs compute.Value) (compute.Value, error) {
 
 // BitwiseOr returns the element-wise bitwise OR operation.
 func (f *Function) BitwiseOr(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeBitwiseOr, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeBitwiseOr, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (f *Function) BitwiseOr(lhs, rhs compute.Value) (compute.Value, error) {
 
 // BitwiseXor returns the element-wise bitwise XOR operator.
 func (f *Function) BitwiseXor(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeBitwiseXor, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeBitwiseXor, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (f *Function) BitwiseXor(lhs, rhs compute.Value) (compute.Value, error) {
 // The shapes of `real` or `imaginary` must be the same, or one must be a scalar, in which case
 // the value is broadcast to every other value.
 func (f *Function) Complex(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeComplex, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeComplex, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +96,7 @@ func (f *Function) Complex(lhs, rhs compute.Value) (compute.Value, error) {
 // Div returns the element-wise division of the two values.
 // Standard broadcasting rules apply (see documentation).
 func (f *Function) Div(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeDiv, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeDiv, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +109,7 @@ func (f *Function) Div(lhs, rhs compute.Value) (compute.Value, error) {
 
 // LogicalAnd returns the element-wise logical AND operation.
 func (f *Function) LogicalAnd(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeLogicalAnd, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeLogicalAnd, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func (f *Function) LogicalAnd(lhs, rhs compute.Value) (compute.Value, error) {
 
 // LogicalOr returns the element-wise logical OR operation.
 func (f *Function) LogicalOr(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeLogicalOr, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeLogicalOr, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +135,7 @@ func (f *Function) LogicalOr(lhs, rhs compute.Value) (compute.Value, error) {
 
 // LogicalXor returns the element-wise logical XOR operator.
 func (f *Function) LogicalXor(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeLogicalXor, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeLogicalXor, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +148,7 @@ func (f *Function) LogicalXor(lhs, rhs compute.Value) (compute.Value, error) {
 
 // Max returns the element-wise highest value among the two.
 func (f *Function) Max(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeMax, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeMax, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +161,7 @@ func (f *Function) Max(lhs, rhs compute.Value) (compute.Value, error) {
 
 // Min returns the element-wise smallest value among the two.
 func (f *Function) Min(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeMin, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeMin, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +175,7 @@ func (f *Function) Min(lhs, rhs compute.Value) (compute.Value, error) {
 // Mul returns the element-wise multiplication of the two values.
 // Standard broadcasting rules apply (see documentation).
 func (f *Function) Mul(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeMul, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeMul, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +188,7 @@ func (f *Function) Mul(lhs, rhs compute.Value) (compute.Value, error) {
 
 // Pow returns the Op that represents the output of the corresponding operation.
 func (f *Function) Pow(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypePow, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypePow, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +202,7 @@ func (f *Function) Pow(lhs, rhs compute.Value) (compute.Value, error) {
 // Rem returns the remainder operation, also known as modulo (or Mod for short).
 // Notice despite the name XLA implements Mod not IEEE754 Remainder operation.
 func (f *Function) Rem(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeRem, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeRem, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +215,7 @@ func (f *Function) Rem(lhs, rhs compute.Value) (compute.Value, error) {
 
 // ShiftLeft n bits. It implicitly preserves the sign bit if there is no overflow. So ShiftLeft(-1, 1) = -2.
 func (f *Function) ShiftLeft(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeShiftLeft, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeShiftLeft, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +228,7 @@ func (f *Function) ShiftLeft(lhs, rhs compute.Value) (compute.Value, error) {
 
 // ShiftRightArithmetic shifts right by n bits, preserving the sign bit. So ShiftRight(-2, 1) = -1.
 func (f *Function) ShiftRightArithmetic(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeShiftRightArithmetic, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeShiftRightArithmetic, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +241,7 @@ func (f *Function) ShiftRightArithmetic(lhs, rhs compute.Value) (compute.Value, 
 
 // ShiftRightLogical shifts right by n bits, destroying the sign bit.
 func (f *Function) ShiftRightLogical(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeShiftRightLogical, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeShiftRightLogical, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +255,7 @@ func (f *Function) ShiftRightLogical(lhs, rhs compute.Value) (compute.Value, err
 // Sub returns the element-wise subtraction of the two values.
 // Standard broadcasting rules apply (see documentation).
 func (f *Function) Sub(lhs, rhs compute.Value) (compute.Value, error) {
-	lhsNode, rhsNode, err := f.builder.broadcastForBinaryOps(compute.OpTypeSub, lhs, rhs)
+	lhsNode, rhsNode, err := f.broadcastForBinaryOps(compute.OpTypeSub, lhs, rhs)
 	if err != nil {
 		return nil, err
 	}
