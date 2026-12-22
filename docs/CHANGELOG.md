@@ -1,5 +1,10 @@
 ## Next
 
+- 2026-12-23:
+  - `stablehlo`, `compute/xla`:
+    - Added `(*stablehlo.Function).CustomCall` and `stablehlo.CustomCall` (with `CustomCallConfig` and `CustomCallAPIVersionTypedFFI`) supporting API versions 1–4, zero-operand calls (via `(*Function).CustomCall`), string or MLIR dictionary `backend_config`, operand/result layouts, `output_operand_aliases`, `has_side_effect`, and extra MLIR attributes.
+    - Added `(*Function).CustomCall` (with `CustomCallSpec`) and `(*Backend).PlatformName` to `compute/xla`.
+
 - 2026-12-18:
   - `stablehlo`, `compute/xla`:
     - Fixed parent-scope SSA capture inside closures (`While`, `If`, `Sort`, `Reduce`, `Scatter`, `AllReduce`, and dynamic ops):
