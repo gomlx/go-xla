@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -65,12 +66,7 @@ func Interact(command string, questions []Question) error {
 		"you can copy&paste your flags selection to execute later."))
 	fmt.Println()
 
-	// Key map: use arrow keys to navigate, enter to confirm, escape to go back.
-	keyMap := huh.NewDefaultKeyMap()
-	keyMap.Quit = key.NewBinding(key.WithKeys("ctrl+c", "q"))
-	keyMap.Select.SetFilter = key.NewBinding(key.WithKeys("ctrl+f"))
-	keyMap.Select.ClearFilter = key.NewBinding(key.WithKeys("ctrl+f"))
-	keyMap.Select.Submit = key.NewBinding(key.WithKeys("enter", "esc"))
+	keyMap := newQuestionKeyMap()
 
 	// displayCommandFn displays the command being edited through the questions.
 	firstDisplay := true
@@ -110,28 +106,7 @@ func Interact(command string, questions []Question) error {
 		}
 		displayCommandFn()
 		question := questions[questionIdx]
-		options := make([]huh.Option[string], 0, len(question.Values)+1)
-		for i, value := range question.Values {
-			optionKey := value
-			if len(question.ValuesDescriptions) > i {
-				optionKey = question.ValuesDescriptions[i]
-			}
-			options = append(options, huh.NewOption(optionKey, value))
-		}
-		if question.CustomValues {
-			options = append(options, huh.NewOption(lipgloss.NewStyle().Italic(true).Render("…  other …"), ReservedCustomValue))
-		}
-		value := question.Flag.Value.String()
-		selection := huh.NewSelect[string]().
-			Title(fmt.Sprintf("(%d of %d) - %s", questionIdx+1, len(questions), question.Title)).
-			Description(question.Flag.Usage + "\n").
-			Options(options...).
-			Value(&value)
-		form := huh.NewForm(huh.NewGroup(selection)).
-			WithTheme(theme).
-			WithKeyMap(keyMap)
-		//err := form.Run()
-		model := &formModel{form: form}
+		model, value, customValue := newQuestionForm(questionIdx, len(questions), question, theme, keyMap)
 		prog := tea.NewProgram(model)
 		_, err := prog.Run()
 		if err != nil {
@@ -144,22 +119,13 @@ func Interact(command string, questions []Question) error {
 		if model.form.State == huh.StateAborted {
 			return ErrUserAborted
 		}
-		if question.CustomValues && value == ReservedCustomValue {
-			value = ""
-			err = huh.NewInput().
-				Title(question.Title).
-				Description(question.Flag.Usage).
-				Value(&value).
-				WithTheme(theme).
-				WithKeyMap(keyMap).
-				Run()
-			if err != nil {
-				return err
-			}
+		selectedValue := *value
+		if question.CustomValues && selectedValue == ReservedCustomValue {
+			selectedValue = *customValue
 		}
-		err = question.Flag.Value.Set(value)
+		err = question.Flag.Value.Set(selectedValue)
 		if err != nil {
-			return errors.Wrapf(err, "failed to set -%s to %q", question.Flag.Name, value)
+			return errors.Wrapf(err, "failed to set -%s to %q", question.Flag.Name, selectedValue)
 		}
 
 		// Validate selections:
@@ -206,10 +172,69 @@ func Interact(command string, questions []Question) error {
 	return nil
 }
 
-// Our custom bubbletea model that wraps the huh.Form
+func newQuestionKeyMap() *huh.KeyMap {
+	// Key map: use arrow keys to navigate, enter to confirm, escape to go back.
+	keyMap := huh.NewDefaultKeyMap()
+	keyMap.Select.SetFilter = key.NewBinding(key.WithKeys("ctrl+f"), key.WithDisabled())
+	keyMap.Select.ClearFilter = key.NewBinding(key.WithKeys("ctrl+f"), key.WithDisabled())
+	keyMap.Input.Prev = key.NewBinding(key.WithKeys("shift+tab", "esc"), key.WithHelp("esc/shift+tab", "back"))
+	return keyMap
+}
+
+func newQuestionForm(
+	questionIdx, numQuestions int,
+	question Question,
+	theme *huh.Theme,
+	keyMap *huh.KeyMap,
+) (model *formModel, valuePtr, customValuePtr *string) {
+	options := make([]huh.Option[string], 0, len(question.Values)+1)
+	for i, optValue := range question.Values {
+		optionKey := optValue
+		if len(question.ValuesDescriptions) > i {
+			optionKey = question.ValuesDescriptions[i]
+		}
+		options = append(options, huh.NewOption(optionKey, optValue))
+	}
+	if question.CustomValues {
+		options = append(options, huh.NewOption(lipgloss.NewStyle().Italic(true).Render("…  other …"), ReservedCustomValue))
+	}
+
+	value := question.Flag.Value.String()
+	var customValue string
+	if question.CustomValues && value != "" && !slices.Contains(question.Values, value) {
+		customValue = value
+		value = ReservedCustomValue
+	}
+
+	title := fmt.Sprintf("(%d of %d) - %s", questionIdx+1, numQuestions, question.Title)
+	selection := huh.NewSelect[string]().
+		Title(title).
+		Description(question.Flag.Usage + "\n").
+		Options(options...).
+		Value(&value)
+
+	groups := []*huh.Group{huh.NewGroup(selection)}
+	if question.CustomValues {
+		customInput := huh.NewInput().
+			Title(title).
+			Description(question.Flag.Usage).
+			Value(&customValue)
+		groups = append(groups, huh.NewGroup(customInput).WithHideFunc(func() bool {
+			return value != ReservedCustomValue
+		}))
+	}
+
+	form := huh.NewForm(groups...).
+		WithTheme(theme).
+		WithKeyMap(keyMap)
+	return &formModel{form: form}, &value, &customValue
+}
+
+// Our custom bubbletea model that wraps the huh.Form.
 type formModel struct {
 	form      *huh.Form
 	IsEscExit bool
+	quitting  bool
 }
 
 // Init is the first command that is run when the program starts.
@@ -217,15 +242,26 @@ func (m *formModel) Init() tea.Cmd {
 	return m.form.Init()
 }
 
-var escKey = key.NewBinding(key.WithKeys("esc"))
+var (
+	escKey  = key.NewBinding(key.WithKeys("esc"))
+	quitKey = key.NewBinding(key.WithKeys("q"))
+)
 
 // Update is called when a message is received.
 func (m *formModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msgT := msg.(type) {
-	// 1. Intercept specific key presses BEFORE they are sent to the form.
-	case tea.KeyMsg:
-		if key.Matches(msgT, escKey) {
-			m.IsEscExit = true
+	// Intercept specific key presses BEFORE they are sent to the form when not typing in an Input.
+	if msgT, ok := msg.(tea.KeyMsg); ok {
+		if _, isInput := m.form.GetFocusedField().(*huh.Input); !isInput {
+			switch {
+			case key.Matches(msgT, escKey):
+				m.IsEscExit = true
+				m.quitting = true
+				return m, tea.Quit
+			case key.Matches(msgT, quitKey):
+				m.form.State = huh.StateAborted
+				m.quitting = true
+				return m, tea.Quit
+			}
 		}
 	}
 
@@ -244,6 +280,9 @@ func (m *formModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // View renders the UI.
 func (m *formModel) View() string {
+	if m.quitting {
+		return ""
+	}
 	// Delegate the view rendering to the huh.Form.
 	return m.form.View()
 }
