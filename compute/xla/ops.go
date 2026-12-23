@@ -889,6 +889,60 @@ func (f *Function) customCall(target string, backendConfig string,
 	return outputNodes, nil
 }
 
+// CustomCallSpec describes a stablehlo.custom_call emitted by Function.CustomCall.
+type CustomCallSpec struct {
+	// Target is the name of the custom-call target: for example "tpu_custom_call".
+	Target string
+	// APIVersion is the XLA custom-call API version: 1 (original), 2 (status
+	// returning), 3 (status returning unified) or 4 (typed FFI).
+	APIVersion int
+	// BackendConfig is an opaque string for API versions 1 to 3 (often JSON), or
+	// the text of an MLIR dictionary attribute for API version 4: for example
+	// `{grid = 1 : i64, name = "kernel"}`. An empty string omits it.
+	BackendConfig string
+	// OutputShapes are the shapes of the outputs of the custom-call.
+	OutputShapes []shapes.Shape
+	// OperandLayouts and OutputLayouts are the minor-to-major dimension orders
+	// of the operands and of the outputs. A nil slice omits the attribute, and a
+	// nil entry is row-major.
+	OperandLayouts, OutputLayouts [][]int
+	// Aliases maps the index of an operand to the index of the output that
+	// reuses its buffer.
+	Aliases map[int]int
+	// HasSideEffect marks the custom-call as having side effects.
+	HasSideEffect bool
+	// Attributes are extra attributes of the op, as MLIR attribute text keyed by
+	// attribute name: for example {"kernel_name": `"saxpy"`}.
+	Attributes map[string]string
+}
+
+// CustomCall emits a StableHLO custom_call described by spec on the operands,
+// and returns one value per output shape of spec, in order.
+func (f *Function) CustomCall(spec CustomCallSpec, operands ...compute.Value) ([]compute.Value, error) {
+	nodes, err := f.verifyAndCastValues("CustomCall", operands...)
+	if err != nil {
+		return nil, err
+	}
+	operandValues := xslices.Map(nodes, func(n *Node) *stablehlo.Value { return n.value })
+	outShapes := xslices.Map(spec.OutputShapes, func(s shapes.Shape) stablehloshapes.Shape {
+		return stablehloshapes.Make(s.DType, s.Dimensions...)
+	})
+	values, err := f.fn.CustomCall(stablehlo.CustomCallConfig{
+		Target:         spec.Target,
+		APIVersion:     spec.APIVersion,
+		BackendConfig:  spec.BackendConfig,
+		OperandLayouts: spec.OperandLayouts,
+		OutputLayouts:  spec.OutputLayouts,
+		Aliases:        spec.Aliases,
+		HasSideEffect:  spec.HasSideEffect,
+		Attributes:     spec.Attributes,
+	}, operandValues, outShapes)
+	if err != nil {
+		return nil, err
+	}
+	return xslices.Map(values, func(v *stablehlo.Value) compute.Value { return f.newNode(v) }), nil
+}
+
 // SchedulingBarrier introduces a scheduling barrier.
 // Returned value is identity to the operand, but it is guaranteed to depend on all the dependencies.
 //
