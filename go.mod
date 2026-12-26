@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/gofrs/flock v0.13.0
-	github.com/gomlx/compute v0.1.46-0.20261225114712-bbecae4b74a4
+	github.com/gomlx/compute v0.1.46-0.20261226124825-dbe607f8a2ff
 	github.com/janpfeifer/go-benchmarks v0.1.1
 	github.com/pkg/errors v0.9.1
 	golang.org/x/term v0.40.0
