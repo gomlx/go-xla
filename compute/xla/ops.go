@@ -858,56 +858,55 @@ func (f *Function) OptimizationBarrier(operands ...compute.Value) ([]compute.Val
 	return outputNodes, nil
 }
 
-// customCall emits a StableHLO custom_call (API version 2, status-returning). It is private:
-// the only callers are the cuDNN flash fused ops in flash.go, so the cuDNN
-// target/backend_config/layout mapping never leaves this package. Multi-output: one result
+// customCall emits a StableHLO custom_call with API version 2 (status-returning): it is a
+// shorthand for CustomCall for the cuDNN flash fused ops in flash.go. Multi-output: one result
 // Value per outputShapes entry. operandLayouts/outputLayouts are minor-to-major dim orders
-// (nil entry/slice -> row-major); see stablehlo.CustomCallV2.
+// (nil entry -> row-major; both slices nil -> no layouts); see CustomCallSpec.
 func (f *Function) customCall(target string, backendConfig string,
 	operandLayouts [][]int, outputShapes []shapes.Shape, outputLayouts [][]int,
 	operands ...compute.Value) ([]compute.Value, error) {
-	if len(operands) == 0 {
-		return nil, errors.New("customCall requires at least one operand")
-	}
-	if len(outputShapes) == 0 {
-		return nil, errors.New("customCall requires at least one output shape")
-	}
-	nodes, err := f.verifyAndCastValues("customCall", operands...)
-	if err != nil {
-		return nil, err
-	}
-	operandValues := xslices.Map(nodes, func(n *Node) *stablehlo.Value { return n.value })
-	outShapes := xslices.Map(outputShapes, func(s shapes.Shape) stablehloshapes.Shape {
-		return stablehloshapes.Make(s.DType, s.Dimensions...)
-	})
-	values, err := stablehlo.CustomCallV2(target, backendConfig, operandValues,
-		operandLayouts, outShapes, outputLayouts)
-	if err != nil {
-		return nil, err
-	}
-	outputNodes := xslices.Map(values, func(v *stablehlo.Value) compute.Value { return f.newNode(v) })
-	return outputNodes, nil
+	return f.CustomCall(CustomCallSpec{
+		Target:         target,
+		APIVersion:     CustomCallAPIVersionStatusReturning,
+		BackendConfig:  backendConfig,
+		OutputShapes:   outputShapes,
+		OperandLayouts: operandLayouts,
+		OutputLayouts:  outputLayouts,
+	}, operands...)
 }
+
+// XLA custom-call API versions for CustomCallSpec.APIVersion: see their documentation in
+// the stablehlo package.
+const (
+	CustomCallAPIVersionOriginal               = stablehlo.CustomCallAPIVersionOriginal
+	CustomCallAPIVersionStatusReturning        = stablehlo.CustomCallAPIVersionStatusReturning
+	CustomCallAPIVersionStatusReturningUnified = stablehlo.CustomCallAPIVersionStatusReturningUnified
+	CustomCallAPIVersionTypedFFI               = stablehlo.CustomCallAPIVersionTypedFFI
+)
 
 // CustomCallSpec describes a stablehlo.custom_call emitted by Function.CustomCall.
 type CustomCallSpec struct {
 	// Target is the name of the custom-call target: for example "tpu_custom_call".
 	Target string
-	// APIVersion is the XLA custom-call API version: 1 (original), 2 (status
-	// returning), 3 (status returning unified) or 4 (typed FFI).
+	// APIVersion is the XLA custom-call API version: one of the CustomCallAPIVersion
+	// constants, from 1 (original) to 4 (typed FFI).
 	APIVersion int
 	// BackendConfig is an opaque string for API versions 1 to 3 (often JSON), or
 	// the text of an MLIR dictionary attribute for API version 4: for example
 	// `{grid = 1 : i64, name = "kernel"}`. An empty string omits it.
 	BackendConfig string
-	// OutputShapes are the shapes of the outputs of the custom-call.
+	// OutputShapes are the shapes of the outputs of the custom-call: there must be
+	// at least one, and they cannot be dynamic.
 	OutputShapes []shapes.Shape
 	// OperandLayouts and OutputLayouts are the minor-to-major dimension orders
-	// of the operands and of the outputs. A nil slice omits the attribute, and a
-	// nil entry is row-major.
+	// of the operands and of the outputs, paired by index with them. They must be
+	// either both nil, which omits them, or both set (with an empty, non-nil
+	// OperandLayouts for a custom-call without operands). Each entry is either nil
+	// for row-major, or a permutation of the axes of its operand/output.
 	OperandLayouts, OutputLayouts [][]int
 	// Aliases maps the index of an operand to the index of the output that
-	// reuses its buffer.
+	// reuses its buffer. The operand and the output must have the same shape, and
+	// an output can alias only one operand.
 	Aliases map[int]int
 	// HasSideEffect marks the custom-call as having side effects.
 	HasSideEffect bool
@@ -917,16 +916,25 @@ type CustomCallSpec struct {
 }
 
 // CustomCall emits a StableHLO custom_call described by spec on the operands,
-// and returns one value per output shape of spec, in order.
+// and returns one value per output shape of spec, in order. There may be no operands,
+// for a custom-call that only generates outputs.
 func (f *Function) CustomCall(spec CustomCallSpec, operands ...compute.Value) ([]compute.Value, error) {
 	nodes, err := f.verifyAndCastValues("CustomCall", operands...)
 	if err != nil {
 		return nil, err
 	}
 	operandValues := xslices.Map(nodes, func(n *Node) *stablehlo.Value { return n.value })
-	outShapes := xslices.Map(spec.OutputShapes, func(s shapes.Shape) stablehloshapes.Shape {
-		return stablehloshapes.Make(s.DType, s.Dimensions...)
-	})
+	outShapes := make([]stablehloshapes.Shape, len(spec.OutputShapes))
+	for i, shape := range spec.OutputShapes {
+		if shape.IsDynamic() {
+			return nil, errors.Errorf("CustomCall: output shape #%d is dynamic, and dynamic shapes are not supported "+
+				"by the XLA backend: %s", i, shape)
+		}
+		outShapes[i] = ShapeToXLA(shape)
+		if !outShapes[i].Ok() {
+			return nil, errors.Errorf("CustomCall: output shape #%d is invalid: %s", i, shape)
+		}
+	}
 	values, err := f.fn.CustomCall(stablehlo.CustomCallConfig{
 		Target:         spec.Target,
 		APIVersion:     spec.APIVersion,
