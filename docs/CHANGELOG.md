@@ -1,3 +1,9 @@
+## Next
+
+- 2026-12-30:
+  - `pjrt`:
+    - Fixed C heap memory leaks in `NamedValuesMap` conversion (`mallocArrayPJRT_NamedValue`, `destroyPJRT_NamedValue`) and `newClient`: assign `C.PJRT_NamedValue_STRUCT_SIZE` directly instead of allocating an unfreed placeholder struct, allocate `cValue.name` only after the value type switch succeeds, free `cValue.name` in `destroyPJRT_NamedValue`, and defer `destroyPJRT_NamedValue` on `create_options` in `newClient`.
+
 ## v0.4.48 - 2026-12-29
 
 ## v0.4.47 - 2026-12-28
