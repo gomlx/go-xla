@@ -79,6 +79,16 @@ func (backend *Backend) PluginName() string {
 	return backend.pluginName
 }
 
+// PlatformName returns the name of the platform of the PJRT client: for example
+// "cpu", "cuda" or "tpu". It returns "" if the backend has been finalized.
+func (backend *Backend) PlatformName() string {
+	if backend.enterLifecycle("PlatformName") != nil {
+		return ""
+	}
+	defer backend.lifecycle.Leave()
+	return backend.client.Platform()
+}
+
 // Config returns the config used to create the backend.
 // If no configuration was used, it returns "".
 func (backend *Backend) Config() string {

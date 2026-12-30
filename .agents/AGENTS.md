@@ -80,12 +80,12 @@ the structure of the codebase and their specific conventions.
 github.com/gomlx/go-xla/
 ├── compute/xla/            # compute.Backend implementation ("xla", "stablehlo", "shlo", "hlo")
 │   ├── xla.go              # Backend registration, config/option parsing, plugin lookup, AutoInstaller hook
-│   ├── backend.go          # Backend & Buffer implementations (DeviceNum, ToFlatData, SharedBuffers)
+│   ├── backend.go          # Backend & Buffer implementations (PlatformName, DeviceNum, ToFlatData, SharedBuffers)
 │   ├── builder.go          # Builder, Node, binary broadcasting, SPMD & Shardy auto-sharding setup
 │   ├── function.go         # Function, Parameter, Constant, Return, Closures, Sort, While, If
 │   ├── executable.go       # Compile() (Builder -> StableHLO -> PJRT) and Execute()
 │   ├── capabilities.go     # Supported compute.OpType and dtypes.DType matrix
-│   ├── ops.go              # Core op lowerings, Call, OptimizationBarrier, SchedulingBarrier, customCall
+│   ├── ops.go              # Core op lowerings, Call, OptimizationBarrier, SchedulingBarrier, CustomCall (CustomCallSpec)
 │   ├── ops_dotgeneral.go   # DotGeneral lowering, TF32 config, CPU weight-conversion barrier
 │   ├── ops_reduce.go       # Reduce*, ReduceWindow, ArgMinMax (NaN + tie-breaking), SelectAndScatter*
 │   ├── ops_scatter.go      # ScatterSum, ScatterMax, ScatterMin
@@ -104,7 +104,7 @@ github.com/gomlx/go-xla/
 │   ├── ops.go              # Complex StableHLO ops (DotGeneral, Conv, Gather, Scatter, Dynamic*, etc.)
 │   ├── computation.go      # Region-based ops (Reduce, ReduceWindow, Sort, While, If, Call)
 │   ├── collective.go       # Collective ops (AllReduce, AllGather, CollectiveBroadcast, etc.)
-│   ├── customcall.go       # stablehlo.custom_call / CustomCallV2 (layout & backend_config support)
+│   ├── customcall.go       # stablehlo.custom_call: CustomCall / (*Function).CustomCall with CustomCallConfig (API v1–4, aliases, zero operands), CustomCallV2
 │   └── gen_*_ops.go        # Auto-generated unary/binary StableHLO ops
 │
 ├── pjrt/                   # Low-level CGo bindings to OpenXLA's pjrt_c_api.h
@@ -239,6 +239,10 @@ github.com/gomlx/go-xla/
 - **Fused Ops & CUDA cuDNN Flash Attention (`fused_ops.go`, `flash.go`)**:
   - Standard fused ops (`FusedSoftmax`, `FusedGelu`, `FusedLayerNorm`, `FusedDense`, `FusedAttentionQKVProjection`, `FusedQuantizedDense*`, `QuantizedEmbeddingLookup`) intentionally return `compute.ErrNotImplemented` because XLA's HLO fusion compiler fuses the decomposed primitives automatically.
   - **Exception — CUDA Flash Attention**: When `backend.IsCUDA()`, `Capabilities` enables `OpTypeFusedScaledDotProductAttention` and `OpTypeFusedScaledDotProductAttentionVJP`. `flash.go` lowers `Float16` and `BFloat16` attention (`BSHD` and `BHSD` layouts, GQA, causal/padding masks, custom scale, and additive bias) to XLA's internal `__cudnn$fmhaSoftmax*` / `__cudnn$fmhaScaleBiasSoftmax*` `stablehlo.custom_call` (API v2), matching JAX's cuDNN fMHA lowering. Unsupported combinations (non-CUDA plugins, `Float32`/`Float64` inputs, or simultaneous `Bias` + `SeqLens`) return `compute.ErrNotImplemented` so callers seamlessly fall back to decomposed attention.
+- **Public `CustomCall` & `PlatformName` (`ops.go`, `backend.go`, `stablehlo/customcall.go`)**:
+  - `(*Function).CustomCall(CustomCallSpec, operands...)` is specific to this backend (it is not part of `compute.Function`, so callers type-assert to `*xla.Function`) and lowers through `(*stablehlo.Function).CustomCall(CustomCallConfig, ...)`, which also takes zero operands; `(*Backend).PlatformName()` returns the PJRT client platform (`"cpu"`, `"cuda"`, `"tpu"`, or `""` once finalized) to select per-platform kernels. The cuDNN flash ops use the same path through API v2 shorthands (private `customCall`, `stablehlo.CustomCallV2`).
+  - `backend_config` is emitted as a string for API versions 1–3 and as raw MLIR dictionary text for version 4 (typed FFI). Aliases map operand → output and render `output_tuple_indices = []` for a single output, `[i]` otherwise.
+  - Validated when building (StableHLO's verifier would otherwise reject most of it only at compile time): `OperandLayouts`/`OutputLayouts` must be both nil or both set (an empty, non-nil `OperandLayouts` for zero-operand calls), each entry nil (row-major) or a permutation of the axes; an aliased operand and output must have the same shape, with at most one operand per output. `compute/xla` also rejects dynamic output shapes.
 - **`SchedulingBarrier` & CPU `OptimizationBarrier` Bug (`ops.go`)**:
   - StableHLO has no native `SchedulingBarrier` op, so `compute/xla` lowers `SchedulingBarrier(operand, deps...)` by slicing a scalar element from each dependency, multiplying by `OptimizationBarrier(0)`, summing, and adding the resulting zero to `operand`.
   - Single-operand `OptimizationBarrier(x)` on CPU PJRT is treated as a no-op because XLA's CPU compiler has a bug with 1-arg `stablehlo.optimization_barrier` that produces corrupted results or crashes.
