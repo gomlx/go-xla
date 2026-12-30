@@ -312,6 +312,7 @@ func newClient(plugin *Plugin, options NamedValuesMap) (*Client, error) {
 	if err != nil {
 		return nil, errors.WithMessagef(err, "invalid options when creating a new pjrt.Client")
 	}
+	defer destroyPJRT_NamedValue(args.create_options, args.num_options)
 	// No callback support yet, so we leave the various PJRT_KeyValue... fields empty.
 	err = toError(plugin, C.call_PJRT_Client_Create(plugin.api, args))
 	if err != nil {

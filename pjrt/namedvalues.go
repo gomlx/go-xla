@@ -3,7 +3,6 @@ package pjrt
 /*
 #include "pjrt_c_api.h"
 #include "common.h"
-#include "gen_new_struct.h"
 */
 import "C"
 import (
@@ -55,14 +54,12 @@ func (m NamedValuesMap) mallocArrayPJRT_NamedValue() (*C.PJRT_NamedValue, C.size
 
 	// Fill struct_size for each element.
 	rawData := cMallocArray[C.PJRT_NamedValue](len(m))
-	placeHolder := C.new_PJRT_NamedValue() // Just so we get struct_size.
 	sliceData := cDataToSlice[C.PJRT_NamedValue](unsafe.Pointer(rawData), len(m))
 	ii := 0
 	for key, anyValue := range m {
 		// Initialize struct_size.
 		cValue := &sliceData[ii]
-		cValue.struct_size = placeHolder.struct_size
-		cValue.name, cValue.name_size = C.CString(key), C.size_t(len(key))
+		cValue.struct_size = C.PJRT_NamedValue_STRUCT_SIZE
 
 		var splitValue C.PJRT_NamedValueUnion
 		switch value := anyValue.(type) {
@@ -91,6 +88,7 @@ func (m NamedValuesMap) mallocArrayPJRT_NamedValue() (*C.PJRT_NamedValue, C.size
 				"Only values of type string, int64, []int64, float32 and bool are supported.",
 				key, value, value)
 		}
+		cValue.name, cValue.name_size = C.CString(key), C.size_t(len(key))
 		C.Set_PJRT_NamedValue_Union(cValue, splitValue)
 
 		// Next entry.
@@ -106,6 +104,7 @@ func destroyPJRT_NamedValue(cNamedValues *C.PJRT_NamedValue, count C.size_t) {
 	sliceData := cDataToSlice[C.PJRT_NamedValue](unsafe.Pointer(cNamedValues), int(count))
 	for ii := range int(count) {
 		cValue := &sliceData[ii]
+		cFree(cValue.name)
 		splitValue := C.Extract_PJRT_NamedValue_Union(cValue)
 		switch cValue._type {
 		case C.PJRT_NamedValue_Type(PJRT_NamedValue_kInt64List):

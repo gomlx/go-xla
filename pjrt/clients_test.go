@@ -48,8 +48,16 @@ func TestPlugin_NewClient(t *testing.T) {
 	devices := client.AddressableDevices()
 	assertNotEmpty(t, devices, "No addressable devices for client on %s", plugin)
 
+	platform := client.Platform()
 	err = client.Destroy()
 	requireNoError(t, err, "Failed to destroy client on %s", plugin)
+
+	if platform == "cpu" {
+		clientWithOpts, err := plugin.NewClient(NamedValuesMap{"cpu_device_count": int64(1)})
+		requireNoError(t, err, "Failed to create a client with options on %s", plugin)
+		assertLen(t, clientWithOpts.AddressableDevices(), 1)
+		requireNoError(t, clientWithOpts.Destroy(), "Failed to destroy client with options on %s", plugin)
+	}
 }
 
 func TestCompileAndExecute(t *testing.T) {
