@@ -1,3 +1,9 @@
+## Next
+
+- 2026-12-31:
+  - `pjrt`:
+    - Fixed `Buffer.UnsafePointer` and `Buffer.Data` returning before the buffer is ready (e.g., right after `Buffer.CopyToDevice`): they now wait for `PJRT_Buffer_ReadyEvent`, and return the error of the operation that produced the buffer, if any.
+
 ## v0.4.50 - 2026-12-31
 
 ## v0.4.49 - 2026-12-30

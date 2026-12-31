@@ -448,3 +448,52 @@ func TestBufferBitcast(t *testing.T) {
 	fmt.Printf("\t- data=[0x%X]\n", data)
 	assertEqual(t, val, data[0])
 }
+
+func TestBufferUnsafePointerAndDataErrorBuffer(t *testing.T) {
+	plugin := must1(GetPlugin(*FlagPluginName))
+	client := must1(plugin.NewClient(nil))
+	defer func() { requireNoError(t, client.Destroy()) }()
+	if client.Platform() != "cpu" && !*flagForceSharedBuffer {
+		t.Skip("Skipping because platform != \"cpu\".")
+	}
+
+	buf, err := newErrorBuffer(client, "ready event failure")
+	requireNoError(t, err)
+	defer func() { requireNoError(t, buf.Destroy()) }()
+
+	_, err = buf.UnsafePointer()
+	requireErrorContains(t, err, "ready event failure")
+	_, err = buf.Data()
+	requireErrorContains(t, err, "ready event failure")
+}
+
+func TestBufferDataAfterCopyToDevice(t *testing.T) {
+	plugin := must1(GetPlugin(*FlagPluginName))
+	if !plugin.IsCPU() {
+		t.Skip("Skipping because it requires a CPU plugin.")
+	}
+	client := must1(plugin.NewClient(NamedValuesMap{"cpu_device_count": int64(2)}))
+	defer func() { requireNoError(t, client.Destroy()) }()
+	devices := client.AddressableDevices()
+	assertLen(t, devices, 2)
+
+	// CopyToDevice returns before the copy completes: with 32 MB, the copy is still running when Data is called.
+	values := make([]float32, 8<<20)
+	for i := range values {
+		values[i] = float32(i%1000) + 1 // Never 0, the usual value of memory not written yet.
+	}
+	src, err := ArrayToBuffer(client, values, len(values))
+	requireNoError(t, err)
+	defer func() { requireNoError(t, src.Destroy()) }()
+	dst, err := src.CopyToDevice(devices[1])
+	requireNoError(t, err)
+	defer func() { requireNoError(t, dst.Destroy()) }()
+
+	flatAny, err := dst.Data()
+	requireNoError(t, err)
+	flat := flatAny.([]float32)
+	assertLen(t, flat, len(values))
+	// Check the end first, because comparing all the values gives the copy time to complete.
+	assertEqual(t, values[len(values)-1], flat[len(flat)-1])
+	assertEqualSlice(t, values, flat)
+}

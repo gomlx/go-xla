@@ -15,10 +15,39 @@ void OnDeleteSharedBuffer(void* device_buffer_ptr, void* user_arg) {
 extern void (*OnDeleteSharedBufferPtr)(void* device_buffer_ptr, void* user_arg);
 void (*OnDeleteSharedBufferPtr)(void* device_buffer_ptr, void* user_arg) = &OnDeleteSharedBuffer;
 
+static PJRT_Error* waitBufferReady(const PJRT_Api *api, PJRT_Buffer *buffer) {
+	PJRT_Buffer_ReadyEvent_Args args = {0};
+	args.struct_size = PJRT_Buffer_ReadyEvent_Args_STRUCT_SIZE;
+	args.buffer = buffer;
+	PJRT_Error* err = api->PJRT_Buffer_ReadyEvent(&args);
+	if (err) {
+		return err;
+	}
+	PJRT_Event_Await_Args await_args = {0};
+	await_args.struct_size = PJRT_Event_Await_Args_STRUCT_SIZE;
+	await_args.event = args.event;
+	err = api->PJRT_Event_Await(&await_args);
+	PJRT_Event_Destroy_Args destroy_args = {0};
+	destroy_args.struct_size = PJRT_Event_Destroy_Args_STRUCT_SIZE;
+	destroy_args.event = args.event;
+	PJRT_Error* destroy_err = api->PJRT_Event_Destroy(&destroy_args);
+	if (err) {
+		if (destroy_err) {
+			PJRT_Error_Destroy_Args err_destroy_args = {0};
+			err_destroy_args.struct_size = PJRT_Error_Destroy_Args_STRUCT_SIZE;
+			err_destroy_args.error = destroy_err;
+			api->PJRT_Error_Destroy(&err_destroy_args);
+		}
+		return err;
+	}
+	return destroy_err;
+}
+
 */
 import "C"
 import (
 	"reflect"
+	"runtime"
 	"slices"
 	"unsafe"
 
@@ -163,7 +192,8 @@ func (b *Buffer) IsShared() bool {
 // Probably, this should only be used by CPU plugins.
 //
 // To be on the safe side, only use this if Client.HasSharedBuffers is true.
-// It uses the undocumented PJRT_Buffer_UnsafePointer.
+// It waits for PJRT_Buffer_ReadyEvent before calling the undocumented PJRT_Buffer_UnsafePointer,
+// and returns any execution error that produced the buffer.
 func (b *Buffer) UnsafePointer() (unsafe.Pointer, error) {
 	plugin, err := b.enterClient("UnsafePointer")
 	if err != nil {
@@ -174,6 +204,11 @@ func (b *Buffer) UnsafePointer() (unsafe.Pointer, error) {
 }
 
 func (b *Buffer) unsafePointerLocked(plugin *Plugin) (unsafe.Pointer, error) {
+	defer runtime.KeepAlive(b)
+	if err := toError(plugin, C.waitBufferReady(plugin.api, b.wrapper.c)); err != nil {
+		return nil, err
+	}
+
 	// Arena for memory allocations used by CGO.
 	arena := plugin.getDefaultArena()
 	defer plugin.returnArena(arena)
@@ -194,6 +229,9 @@ func (b *Buffer) unsafePointerLocked(plugin *Plugin) (unsafe.Pointer, error) {
 //
 // This is an undocumented feature of PJRT and likely only works for CPU platforms.
 // The flat slice returned is only valid while the buffer is alive.
+//
+// It waits for PJRT_Buffer_ReadyEvent before reading the buffer pointer, returning any
+// execution error that produced the buffer.
 func (b *Buffer) Data() (flat any, err error) {
 	plugin, err := b.enterClient("Data")
 	if err != nil {
